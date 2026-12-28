@@ -1,0 +1,101 @@
+# Alice in Cradle 中文作弊菜单（macOS）
+
+一个面向 macOS 版《Alice in Cradle》0.30i 的自制 **BepInEx 5** 插件：在游戏内按 **F8** 呼出中文作弊菜单。
+
+> 仅用于单机离线游戏。使用前请备份存档。本项目与游戏作者 NanameHacha 无关。
+
+## 功能
+
+- **基础**
+  - 查看/回满 HP、MP
+  - 加金币（+1,000 / +10,000 / +100,000）
+  - 切换免伤、攻击强化、全技能、虚弱、画廊解锁
+- **物品**
+  - 按中文名或 key 搜索物品
+  - 每次给予 1 / 10 / 99 个
+  - 给全部物品各 1 个
+- **任务**
+  - 列出当前任务（`QuestTracker.AProg`）：阶段、描述、是否追踪/已完成、目的地地图
+  - 显示当前阶段所需物品与已收集数量
+  - 一键给齐该任务所需物品
+  - 传送到任务目的地
+- **传送**
+  - 地图列表来自游戏运行时地图对象与 `m2d/__m2d_list.dat`
+  - 默认只显示有游戏本地化地名（`MAP_<key>`）的地图（约 72 张），可切换显示全部（约 280 张）
+  - 分类：城镇 / 森林 / 学校 / 山岳 / 家
+  - 搜索同时匹配中文地名与 key
+  - 传送复用游戏自带的 `_DEBUG_GOTO_MAP` 事件（`evt.EV.stack`）
+
+## 已实现但未实机验证的功能
+
+- 基础页的金币、回血、调试开关切换
+- 物品页的搜索与给予
+- 任务页的任务列表、所需物品、一键给齐、目的地传送
+- 传送页的中文地名、分类、按地名搜索（初版只有原始 key 列表）
+
+实机验证过的部分：F8 中文菜单能显示/关闭；传送页能列出地图并成功执行传送。具体见 [状态](#状态)。
+
+## 环境要求
+
+- macOS 版《Alice in Cradle》**0.30i**（游戏目录形如 `.../AliceInCradle Mac ver030/AliceInCradle_ver030.app`）
+- [BepInEx 5.4.23.6](https://github.com/BepInEx/BepInEx/releases)（macOS universal 版）已安装到游戏目录
+- 构建需要 .NET SDK（开发时使用 8.0）
+
+其他游戏版本未测试，不保证可用。
+
+## 安装
+
+1. 先安装 BepInEx 5（macOS universal 版）到包含 `AliceInCradle_ver030.app` 的游戏目录。
+2. 编译（见下）或直接使用仓库中的 `dist/AICMenu.dll`（0.30i 构建；校验文件见 `dist/AICMenu.dll.sha256`）。
+3. 把 `AICMenu.dll` 放到：
+   ```
+   <游戏目录>/BepInEx/plugins/AICMenu.dll
+   ```
+4. 用 BepInEx 的 `run_bepinex.sh` 启动：
+   ```bash
+   cd "<游戏目录>"
+   ./run_bepinex.sh "AliceInCradle_ver030.app"
+   ```
+   进入游戏后按 **F8**（Mac 笔记本可能需要 **Fn+F8**）开关菜单。
+5. 直接双击 `.app` **不会**加载 BepInEx 插件，是原版启动。
+
+## 构建
+
+```bash
+# 需要先安装 BepInEx（csproj 会从 GameDir 引用 BepInEx、0Harmony、游戏 DLL）
+dotnet build AICMenuPlugin/AICMenuPlugin.csproj -c Release \
+  -p:GameDir="/path/to/AliceInCradle Mac ver030/"
+
+cp AICMenuPlugin/bin/Release/netstandard2.1/AICMenu.dll \
+   "/path/to/AliceInCradle Mac ver030/BepInEx/plugins/"
+```
+
+`GameDir` 必须以 `AliceInCradle_ver030.app` 的上一级目录为准；也可以用环境变量 `AIC_GAME_DIR` 指定。
+
+## 实现方式
+
+- BepInEx 5 插件（`BepInEx.BaseUnityPlugin`）通过 Harmony 给 `XX.ActiveDebugger.Start` 加 postfix。
+- postfix 里新建 `DontDestroyOnLoad` 的 `AICMenuHost`，由它驱动菜单的 Update / OnGUI / F8 输入（直接把菜单逻辑挂在 BepInEx 插件对象上时没有收到 Unity 回调，所以用了这个 host）。
+- 菜单用 OnGUI 绘制，中文字体来自 macOS 的 `PingFang SC` / `Hiragino Sans GB` 等。
+- 传送调用 `evt.EV.stack("_DEBUG_GOTO_MAP", 0, -1, new[]{ mapKey }, null)`。
+- 地图中文名通过 `XX.TX.Get("MAP_" + key, "")` 读取游戏本地化。
+- 菜单打开时强制显示鼠标并额外画红色十字准星（游戏内平时会隐藏鼠标）。
+
+## 状态
+
+- 已实机验证：F8 中文菜单打开/关闭；传送页加载地图并成功传送（日志中记录 `goto map: city_entrance_rightcave / city_in_baru / city_in_guild_t / city_in_hvn_left2 / debug`）。
+- 未实机验证：基础、物品、任务三页的全部功能；传送页的中文地名/分类是后加的，也还没有实机复测。
+- 已知限制：不同小版本之间游戏内部类/方法可能变化；升级游戏后可能需要调整。部分剧情锁场景直接传送可能黑屏或剧情状态异常，请先存档。
+- 菜单会改变游戏状态 / 任务 / 地图位置，使用前请备份存档。
+
+## 参考 / 致谢
+
+- [BepInEx](https://github.com/BepInEx/BepInEx) — 插件底座
+- [Harmony](https://github.com/pardeike/Harmony)（BepInEx 自带 0Harmony）
+- [AICTrainer](https://github.com/ZZCYUN/AICTrainer) — 参考了地图传送的 `_DEBUG_GOTO_MAP` 调用方式与若干 API 线索
+- [BetterExperience](https://github.com/mosuka136/AliceInCradleMod) — 逆向调研参考（未使用/分发其代码或二进制）
+- [CradleLoader](https://github.com/AAAA9731/CradleLoader) — 调研参考
+
+## License
+
+MIT，见 [LICENSE](LICENSE)。游戏本体及游戏素材版权归原作者所有，本仓库不包含游戏文件。
