@@ -13,7 +13,7 @@ using m2d;
 
 namespace AICMenu
 {
-    [BepInPlugin("local.aicmenu", "AIC 中文作弊菜单", "0.1.0")]
+    [BepInPlugin("local.aicmenu", "AIC 中文作弊菜单", "0.2.0")]
     public class AICMenuPlugin : BaseUnityPlugin
     {
         private AICMenuBehaviour menu;
@@ -113,6 +113,8 @@ namespace AICMenu
         private int mapPage;
         private bool mapOnlyNamed = true;
         private string mapCategory = "";
+        private int statusLevel = 1;
+        private int statusSeconds = 60;
 
         private GUIStyle sLabel, sSmall, sTitle, sButton, sBox, sText, sError, sTabOn;
         private Font font;
@@ -202,7 +204,7 @@ namespace AICMenu
 
             GUILayout.Space(4f);
             GUILayout.BeginHorizontal();
-            string[] tabs = { "基础", "物品", "任务", "传送" };
+            string[] tabs = { "基础", "物品", "任务", "传送", "状态" };
             for (int i = 0; i < tabs.Length; i++)
             {
                 bool on = tab == i;
@@ -221,7 +223,8 @@ namespace AICMenu
                 if (tab == 0) DrawBasic();
                 else if (tab == 1) DrawItems();
                 else if (tab == 2) DrawQuests();
-                else DrawMaps();
+                else if (tab == 3) DrawMaps();
+                else DrawStatus();
             }
             catch (Exception ex)
             {
@@ -597,6 +600,107 @@ namespace AICMenu
                 GUILayout.EndVertical();
             }
             GUILayout.EndScrollView();
+        }
+
+        private static readonly int[] EffectMaxLevels = new int[]
+        {
+            /*0 */ 0,  /*1 */ 0,  /*2 */ 1,  /*3 */ 2,  /*4 */ 1,  /*5 */ 2,  /*6 */ 0,  /*7 */ 2,
+            /*8 */ 0,  /*9 */ 0,  /*10*/ 0,  /*11*/ 0,  /*12*/ 1,  /*13*/ 0,  /*14*/ 1,  /*15*/ 0,
+            /*16*/ 0,  /*17*/ 0,  /*18*/ 0,  /*19*/ 0,  /*20*/ 0,  /*21*/ 0,  /*22*/ 0,  /*23*/ 0,
+            /*24*/ 0,  /*25*/ 99, /*26*/ 0,  /*27*/ 0,  /*28*/ 2,  /*29*/ 2,  /*30*/ 8,  /*31*/ 0,
+            /*32*/ 8,  /*33*/ 0,  /*34*/ 98, /*35*/ 3,  /*36*/ 0,  /*37*/ 1,  /*38*/ 0,  /*39*/ 0,
+            /*40*/ 0,  /*41*/ 4,  /*42*/ 4,  /*43*/ 0
+        };
+
+        private static bool SafeLevelCheck(M2SerItem item, int addLevel, int maxLevel)
+        {
+            if (item == null) return false;
+            try
+            {
+                var t = typeof(M2SerItem);
+                var flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+                var mi3 = t.GetMethod("LevelCheck", flags, null, new[] { typeof(int), typeof(int), typeof(bool) }, null);
+                if (mi3 != null) return (bool)mi3.Invoke(item, new object[] { addLevel, maxLevel, false });
+                var mi2 = t.GetMethod("LevelCheck", flags, null, new[] { typeof(int), typeof(int) }, null);
+                if (mi2 != null) return (bool)mi2.Invoke(item, new object[] { addLevel, maxLevel });
+            }
+            catch (Exception ex) { Debug.LogWarning("[AICMenu] LevelCheck: " + ex.Message); }
+            return false;
+        }
+
+        private static void ApplyStatus(PR pr, SER ser, int level, int seconds)
+        {
+            try
+            {
+                if (pr == null || pr.Ser == null) return;
+                int id = (int)ser;
+                int maxLevel = (id >= 0 && id < EffectMaxLevels.Length) ? EffectMaxLevels[id] : 0;
+                int target = Mathf.Clamp(level, 1, maxLevel + 1) - 1;
+                int addMaxLevel = (ser == SER.ORGASM_AFTER) ? target : maxLevel;
+                int frames = seconds > 0 ? seconds * 60 : -1;
+                var item = pr.Ser.Add(ser, frames, addMaxLevel, false);
+                if (item != null)
+                {
+                    for (int i = 0; i < 300 && item.level < target; i++) SafeLevelCheck(item, 1, maxLevel);
+                }
+            }
+            catch (Exception ex) { Debug.LogError("[AICMenu] ApplyStatus " + ser + ": " + ex); }
+        }
+
+        private void DrawStatus()
+        {
+            var m = GetM2D();
+            if (m == null) { GUILayout.Label("请先读取存档进入游戏。", sLabel); return; }
+            var pr = GetPlayer(m);
+            if (pr == null || pr.Ser == null) { GUILayout.Label("未找到角色的状态系统。", sLabel); return; }
+
+            GUILayout.Label("给角色施加状态效果（页面列出游戏全部 SER 状态，名称使用游戏本地化）：", sLabel);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("等级：", sLabel, GUILayout.Width(50f));
+            for (int lv = 1; lv <= 5; lv++)
+            {
+                bool on = statusLevel == lv;
+                if (GUILayout.Button((on ? "● " : "") + "Lv." + lv, on ? sTabOn : sButton, GUILayout.Width(64f), GUILayout.Height(26f))) statusLevel = lv;
+            }
+            if (GUILayout.Button("最高", statusLevel == 99 ? sTabOn : sButton, GUILayout.Width(60f), GUILayout.Height(26f))) statusLevel = 99;
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("时长：", sLabel, GUILayout.Width(50f));
+            int[] secs = { 10, 30, 60, 300 };
+            foreach (int s in secs)
+            {
+                bool on = statusSeconds == s;
+                if (GUILayout.Button((on ? "● " : "") + s + "秒", on ? sTabOn : sButton, GUILayout.Width(70f), GUILayout.Height(26f))) statusSeconds = s;
+            }
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button("清除全部状态", sButton, GUILayout.Width(130f), GUILayout.Height(26f)))
+            {
+                try { pr.Ser.CureAll(); } catch (Exception ex) { Debug.LogError("[AICMenu] CureAll: " + ex); }
+            }
+            GUILayout.EndHorizontal();
+            GUILayout.Space(4f);
+
+            scroll = GUILayout.BeginScrollView(scroll, GUILayout.ExpandHeight(true));
+            foreach (SER ser in Enum.GetValues(typeof(SER)))
+            {
+                if (ser == SER.__TEMPORARY_REMOVED || ser == SER.__MAX) continue;
+                int id = (int)ser;
+                string key = ser.ToString();
+                string name = key;
+                try { string loc = XX.TX.Get("SerTitle_" + key.ToLowerInvariant(), ""); if (!string.IsNullOrEmpty(loc)) name = loc; } catch { }
+                int maxLv = (id >= 0 && id < EffectMaxLevels.Length) ? EffectMaxLevels[id] : 0;
+                GUILayout.BeginHorizontal(sBox);
+                GUILayout.Label(name + "    [" + key + "]" + (maxLv > 0 ? ("    最高 Lv." + (maxLv + 1)) : "    无等级"), sLabel, GUILayout.Width(700f));
+                if (GUILayout.Button("施加", sButton, GUILayout.Width(70f), GUILayout.Height(28f))) ApplyStatus(pr, ser, statusLevel, statusSeconds);
+                if (GUILayout.Button("移除", sButton, GUILayout.Width(60f), GUILayout.Height(28f)))
+                {
+                    try { pr.Ser.Cure(ser); } catch (Exception ex) { Debug.LogError("[AICMenu] Cure " + ser + ": " + ex); }
+                }
+                GUILayout.EndHorizontal();
+            }
+            GUILayout.EndScrollView();
+            GUILayout.Label("提示：等级会按该状态的实际上限自动 clamp；如果施加后没出现，可能该状态还有触发条件。", sSmall);
         }
 
         private static List<string> BuildMapKeys()
