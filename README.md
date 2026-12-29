@@ -25,6 +25,8 @@
   - 分类：城镇 / 森林 / 学校 / 山岳 / 家
   - 搜索同时匹配中文地名与 key
   - 传送复用游戏自带的 `_DEBUG_GOTO_MAP` 事件（`evt.EV.stack`）
+- **界面**
+  - F8 菜单默认放大 1.6 倍；右上角 `A−` / `A+` 可在 1.0–2.6 倍之间调节
 - **状态**
   - 列出游戏全部 `SER` 状态，名称来自游戏本地化 `SerTitle_*`
   - 可选等级 Lv.1–Lv.5 或“最高”，时长 10 / 30 / 60 / 300 秒
@@ -51,7 +53,7 @@
 ## 安装
 
 1. 先安装 BepInEx 5（macOS universal 版）到包含 `AliceInCradle_ver030.app` 的游戏目录。
-2. 编译（见下）或直接使用仓库中的 `dist/AICMenu.dll`（0.2.0 构建；校验文件见 `dist/AICMenu.dll.sha256`）。
+2. 编译（见下）或直接使用仓库中的 `dist/AICMenu.dll`（0.2.1 构建；校验文件见 `dist/AICMenu.dll.sha256`）。
 3. 把 `AICMenu.dll` 放到：
    ```
    <游戏目录>/BepInEx/plugins/AICMenu.dll

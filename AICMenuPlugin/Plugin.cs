@@ -13,7 +13,7 @@ using m2d;
 
 namespace AICMenu
 {
-    [BepInPlugin("local.aicmenu", "AIC 中文作弊菜单", "0.2.0")]
+    [BepInPlugin("local.aicmenu", "AIC 中文作弊菜单", "0.2.1")]
     public class AICMenuPlugin : BaseUnityPlugin
     {
         private AICMenuBehaviour menu;
@@ -105,6 +105,7 @@ namespace AICMenu
     {
         private bool show;
         private int tab;
+        private float uiScale = 1.6f;
         private Vector2 scroll;
 
         private string itemSearch = "";
@@ -186,9 +187,13 @@ namespace AICMenu
             ForceMenuCursor();
             EnsureStyles();
 
-            float w = Mathf.Min(1180f, Screen.width - 60f);
-            float h = Mathf.Min(820f, Screen.height - 70f);
-            Rect area = new Rect((Screen.width - w) / 2f, (Screen.height - h) / 2f, w, h);
+            Matrix4x4 oldMatrix = GUI.matrix;
+            GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(uiScale, uiScale, 1f));
+            float logicalW = Screen.width / uiScale;
+            float logicalH = Screen.height / uiScale;
+            float w = Mathf.Min(1180f, logicalW - 60f);
+            float h = Mathf.Min(820f, logicalH - 70f);
+            Rect area = new Rect((logicalW - w) / 2f, (logicalH - h) / 2f, w, h);
             Color old = GUI.color;
             GUI.color = new Color(0.055f, 0.065f, 0.09f, 0.97f);
             GUI.DrawTexture(area, Texture2D.whiteTexture);
@@ -199,6 +204,8 @@ namespace AICMenu
             GUILayout.Label("AIC 中文作弊菜单", sTitle, GUILayout.Width(320f), GUILayout.Height(36f));
             GUILayout.FlexibleSpace();
             GUILayout.Label("F8 / Fn+F8 开关", sSmall, GUILayout.Width(150f), GUILayout.Height(30f));
+            if (GUILayout.Button("A−", sButton, GUILayout.Width(44f), GUILayout.Height(28f))) uiScale = Mathf.Max(1.0f, uiScale - 0.2f);
+            if (GUILayout.Button("A+", sButton, GUILayout.Width(44f), GUILayout.Height(28f))) uiScale = Mathf.Min(2.6f, uiScale + 0.2f);
             if (GUILayout.Button("关闭", sButton, GUILayout.Width(80f), GUILayout.Height(28f))) show = false;
             GUILayout.EndHorizontal();
 
@@ -232,6 +239,7 @@ namespace AICMenu
                 LogErrorOnce(ex);
             }
             GUILayout.EndArea();
+            GUI.matrix = oldMatrix;
             DrawCursorMarker();
         }
 
