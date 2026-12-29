@@ -32,6 +32,7 @@
   - 可选等级 Lv.1–Lv.5 或“最高”，时长 10 / 30 / 60 / 300 秒
   - 可对单个状态“施加”或“移除”，也可“清除全部状态”
   - 施加后按选定时长保持：部分状态在游戏里写死了很短的时长（如 HP_REDUCE 52 帧），菜单会持续把 maxt 补回剩余时长，到时自动移除
+  - 用 Harmony 拦截 `nel.M2Ser.Cure(SER)`：在选定时长内，游戏按触发条件（如 MP_REDUCE 需要 MP<15%、NEAR_PEE 需要相应状态）清掉菜单施加的状态会被阻止；到时/手动移除才解除
 
 ## 已实现但未实机验证的功能
 
@@ -54,7 +55,7 @@
 ## 安装
 
 1. 先安装 BepInEx 5（macOS universal 版）到包含 `AliceInCradle_ver030.app` 的游戏目录。
-2. 编译（见下）或直接使用仓库中的 `dist/AICMenu.dll`（0.2.2 构建；校验文件见 `dist/AICMenu.dll.sha256`）。
+2. 编译（见下）或直接使用仓库中的 `dist/AICMenu.dll`（0.2.3 构建；校验文件见 `dist/AICMenu.dll.sha256`）。
 3. 把 `AICMenu.dll` 放到：
    ```
    <游戏目录>/BepInEx/plugins/AICMenu.dll

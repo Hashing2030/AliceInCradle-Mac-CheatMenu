@@ -13,7 +13,7 @@ using m2d;
 
 namespace AICMenu
 {
-    [BepInPlugin("local.aicmenu", "AIC 中文作弊菜单", "0.2.2")]
+    [BepInPlugin("local.aicmenu", "AIC 中文作弊菜单", "0.2.3")]
     public class AICMenuPlugin : BaseUnityPlugin
     {
         private AICMenuBehaviour menu;
@@ -35,6 +35,21 @@ namespace AICMenu
                     h.Patch(m, postfix: post);
                     File.WriteAllText("/tmp/aic_menu_hook_setup.txt", "patched " + m.DeclaringType + "::" + m.Name + " " + DateTime.Now.ToString("HH:mm:ss"));
                     Logger.LogInfo("Harmony patched XX.ActiveDebugger.Start");
+                    try
+                    {
+                        var serType = AccessTools.TypeByName("m2d.SER");
+                        var m2serType = AccessTools.TypeByName("nel.M2Ser");
+                        var cureM = (m2serType != null && serType != null) ? AccessTools.Method(m2serType, "Cure", new[] { serType }) : null;
+                        if (cureM != null)
+                        {
+                            var pre = new HarmonyMethod(typeof(AICMenuPlugin).GetMethod("StatusCurePrefix", BindingFlags.Static | BindingFlags.NonPublic));
+                            h.Patch(cureM, prefix: pre);
+                            Logger.LogInfo("Harmony patched nel.M2Ser.Cure for forced statuses");
+                            try { File.AppendAllText("/tmp/aic_menu_hook_setup.txt", "\npatched M2Ser.Cure " + DateTime.Now.ToString("HH:mm:ss")); } catch { }
+                        }
+                        else Logger.LogError("nel.M2Ser.Cure not found");
+                    }
+                    catch (Exception ex2) { Logger.LogError("cure hook failed: " + ex2); }
                 }
                 else
                 {
@@ -47,6 +62,19 @@ namespace AICMenu
                 try { File.WriteAllText("/tmp/aic_menu_hook_setup.txt", "ERROR " + ex); } catch { }
                 Logger.LogError("hook setup failed: " + ex);
             }
+        }
+
+        private static bool StatusCurePrefix(SER __0)
+        {
+            try
+            {
+                if (AICMenuBehaviour.IsStatusForced(__0))
+                {
+                    return false;
+                }
+            }
+            catch { }
+            return true;
         }
 
         private static void OnActiveDebuggerStart()
@@ -116,7 +144,12 @@ namespace AICMenu
         private string mapCategory = "";
         private int statusLevel = 1;
         private int statusSeconds = 60;
-        private readonly Dictionary<SER, float> statusPins = new Dictionary<SER, float>();
+        private static readonly Dictionary<SER, float> statusPins = new Dictionary<SER, float>();
+
+        public static bool IsStatusForced(SER ser)
+        {
+            try { return statusPins.ContainsKey(ser); } catch { return false; }
+        }
 
         private GUIStyle sLabel, sSmall, sTitle, sButton, sBox, sText, sError, sTabOn;
         private Font font;
@@ -674,19 +707,24 @@ namespace AICMenu
                 var pr = GetPlayer(m);
                 if (pr == null || pr.Ser == null) return;
                 List<SER> remove = null;
+                List<SER> cure = null;
                 foreach (var kv in statusPins)
                 {
                     var item = pr.Ser.Find(kv.Key);
-                    if (item == null || !item.isActive())
-                    {
-                        if (remove == null) remove = new List<SER>();
-                        remove.Add(kv.Key);
-                        continue;
-                    }
                     float remain = kv.Value - Time.time;
                     if (remain <= 0f)
                     {
-                        try { pr.Ser.Cure(kv.Key); } catch { }
+                        if (remove == null) remove = new List<SER>();
+                        remove.Add(kv.Key);
+                        if (item != null && item.isActive())
+                        {
+                            if (cure == null) cure = new List<SER>();
+                            cure.Add(kv.Key);
+                        }
+                        continue;
+                    }
+                    if (item == null || !item.isActive())
+                    {
                         if (remove == null) remove = new List<SER>();
                         remove.Add(kv.Key);
                         continue;
@@ -695,6 +733,7 @@ namespace AICMenu
                     if (item.maxt < frames) item.maxt = frames;
                 }
                 if (remove != null) foreach (var s in remove) statusPins.Remove(s);
+                if (cure != null) foreach (var s in cure) { try { pr.Ser.Cure(s); } catch { } }
             }
             catch (Exception ex) { Debug.LogWarning("[AICMenu] status pin: " + ex.Message); }
         }
@@ -754,7 +793,7 @@ namespace AICMenu
                 GUILayout.EndHorizontal();
             }
             GUILayout.EndScrollView();
-            GUILayout.Label("提示：施加后会在选定时长内保持（会覆盖游戏对部分状态写死的短时长）；到时自动移除。部分依赖触发条件的状态仍可能立刻消失。", sSmall);
+            GUILayout.Label("提示：施加后会在选定时长内保持：补足被写死的 maxt，并拦截游戏通过 Cure 清掉该状态；到时或手动移除才解除。", sSmall);
         }
 
         private static List<string> BuildMapKeys()
