@@ -13,7 +13,7 @@ using m2d;
 
 namespace AICMenu
 {
-    [BepInPlugin("local.aicmenu", "AIC 中文作弊菜单", "0.2.1")]
+    [BepInPlugin("local.aicmenu", "AIC 中文作弊菜单", "0.2.2")]
     public class AICMenuPlugin : BaseUnityPlugin
     {
         private AICMenuBehaviour menu;
@@ -116,6 +116,7 @@ namespace AICMenu
         private string mapCategory = "";
         private int statusLevel = 1;
         private int statusSeconds = 60;
+        private readonly Dictionary<SER, float> statusPins = new Dictionary<SER, float>();
 
         private GUIStyle sLabel, sSmall, sTitle, sButton, sBox, sText, sError, sTabOn;
         private Font font;
@@ -168,6 +169,7 @@ namespace AICMenu
                     Debug.Log("[AICMenu] F8 toggled show=" + show);
                     try { System.IO.File.AppendAllText("/tmp/aic_menu_events.txt", "F8 show=" + show + " " + DateTime.Now.ToString("HH:mm:ss") + "\n"); } catch { }
                 }
+                TickStatusPins();
                 if (show) ForceMenuCursor();
             }
             catch (Exception ex)
@@ -636,7 +638,7 @@ namespace AICMenu
             return false;
         }
 
-        private static void ApplyStatus(PR pr, SER ser, int level, int seconds)
+        private void ApplyStatus(PR pr, SER ser, int level, int seconds)
         {
             try
             {
@@ -650,9 +652,51 @@ namespace AICMenu
                 if (item != null)
                 {
                     for (int i = 0; i < 300 && item.level < target; i++) SafeLevelCheck(item, 1, maxLevel);
+                    if (seconds > 0)
+                    {
+                        statusPins[ser] = Time.time + seconds;
+                        if (item.maxt < frames) item.maxt = frames;
+                    }
                 }
             }
             catch (Exception ex) { Debug.LogError("[AICMenu] ApplyStatus " + ser + ": " + ex); }
+        }
+
+        // Several status listeners hard-code SI.maxt in init() (e.g. HP_REDUCE=52 frames, WORM_TRAPPED=10),
+        // ignoring the duration passed to Add. Keep the chosen duration by bumping maxt while the status is alive.
+        private void TickStatusPins()
+        {
+            if (statusPins.Count == 0) return;
+            try
+            {
+                var m = GetM2D();
+                if (m == null) return;
+                var pr = GetPlayer(m);
+                if (pr == null || pr.Ser == null) return;
+                List<SER> remove = null;
+                foreach (var kv in statusPins)
+                {
+                    var item = pr.Ser.Find(kv.Key);
+                    if (item == null || !item.isActive())
+                    {
+                        if (remove == null) remove = new List<SER>();
+                        remove.Add(kv.Key);
+                        continue;
+                    }
+                    float remain = kv.Value - Time.time;
+                    if (remain <= 0f)
+                    {
+                        try { pr.Ser.Cure(kv.Key); } catch { }
+                        if (remove == null) remove = new List<SER>();
+                        remove.Add(kv.Key);
+                        continue;
+                    }
+                    int frames = Mathf.Max(1, Mathf.CeilToInt(remain * 60f));
+                    if (item.maxt < frames) item.maxt = frames;
+                }
+                if (remove != null) foreach (var s in remove) statusPins.Remove(s);
+            }
+            catch (Exception ex) { Debug.LogWarning("[AICMenu] status pin: " + ex.Message); }
         }
 
         private void DrawStatus()
@@ -684,6 +728,7 @@ namespace AICMenu
             GUILayout.FlexibleSpace();
             if (GUILayout.Button("清除全部状态", sButton, GUILayout.Width(130f), GUILayout.Height(26f)))
             {
+                statusPins.Clear();
                 try { pr.Ser.CureAll(); } catch (Exception ex) { Debug.LogError("[AICMenu] CureAll: " + ex); }
             }
             GUILayout.EndHorizontal();
@@ -703,12 +748,13 @@ namespace AICMenu
                 if (GUILayout.Button("施加", sButton, GUILayout.Width(70f), GUILayout.Height(28f))) ApplyStatus(pr, ser, statusLevel, statusSeconds);
                 if (GUILayout.Button("移除", sButton, GUILayout.Width(60f), GUILayout.Height(28f)))
                 {
+                    statusPins.Remove(ser);
                     try { pr.Ser.Cure(ser); } catch (Exception ex) { Debug.LogError("[AICMenu] Cure " + ser + ": " + ex); }
                 }
                 GUILayout.EndHorizontal();
             }
             GUILayout.EndScrollView();
-            GUILayout.Label("提示：等级会按该状态的实际上限自动 clamp；如果施加后没出现，可能该状态还有触发条件。", sSmall);
+            GUILayout.Label("提示：施加后会在选定时长内保持（会覆盖游戏对部分状态写死的短时长）；到时自动移除。部分依赖触发条件的状态仍可能立刻消失。", sSmall);
         }
 
         private static List<string> BuildMapKeys()
